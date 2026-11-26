@@ -1,0 +1,46 @@
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        VIRTUAL_ENV = 'venv'
+    }
+
+    stages {
+        stage('Setup') {
+            steps {
+                sh '''
+                    python3 -m venv "$VIRTUAL_ENV"
+                    "$VIRTUAL_ENV/bin/python" -m pip install -r requirements.txt
+                '''
+            }
+        }
+
+        stage('Lint') {
+            steps {
+                sh '"$VIRTUAL_ENV/bin/python" -m flake8 app.py'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh '"$VIRTUAL_ENV/bin/python" -m pytest -q'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                echo 'Deploying application...'
+            }
+        }
+    }
+
+    post {
+        always {
+            cleanWs()
+        }
+    }
+}
