@@ -21,25 +21,59 @@ pipeline {
 
         stage('Lint') {
             steps {
-                sh '"$VIRTUAL_ENV/bin/python" -m flake8 app.py'
+                sh '"$VIRTUAL_ENV/bin/python" -m flake8 app.py deploy.py tests'
             }
         }
 
         stage('Test') {
             steps {
-                sh '"$VIRTUAL_ENV/bin/python" -m pytest -q'
+                sh '''
+                    mkdir -p reports
+                    "$VIRTUAL_ENV/bin/python" -m pytest -q --junitxml=reports/tests.xml
+                '''
+            }
+            post {
+                always {
+                    junit testResults: 'reports/tests.xml'
+                }
+            }
+        }
+
+        stage('Coverage') {
+            steps {
+                sh '''
+                    "$VIRTUAL_ENV/bin/python" -m coverage run --source=app -m pytest -q
+                    "$VIRTUAL_ENV/bin/python" -m coverage report -m > reports/coverage.txt
+                    cat reports/coverage.txt
+                    "$VIRTUAL_ENV/bin/python" -m coverage xml -o reports/coverage.xml
+                    "$VIRTUAL_ENV/bin/python" -m coverage html -d reports/coverage-html
+                '''
+            }
+        }
+
+        stage('Security Scan') {
+            steps {
+                sh '''
+                    "$VIRTUAL_ENV/bin/python" -m bandit -r app.py deploy.py -f json -o reports/bandit.json
+                    cat reports/bandit.json
+                '''
             }
         }
 
         stage('Deploy') {
             steps {
-                echo 'Deploying application...'
+                sh '''
+                    deployment_dir="$JENKINS_HOME/lab10-deployment"
+                    "$VIRTUAL_ENV/bin/python" deploy.py "$deployment_dir"
+                    "$VIRTUAL_ENV/bin/python" "$deployment_dir/app.py"
+                '''
             }
         }
     }
 
     post {
         always {
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
             cleanWs()
         }
     }
